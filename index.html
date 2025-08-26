@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SkinScope — Skin Analysis Demo</title>
+
+  <!-- Chart.js for radar chart (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    :root{
+      --accent:#ff2f6d;
+      --muted:#6b7280;
+      --bg:#f6f7fb;
+      --card:#ffffff;
+      --glass: rgba(255,255,255,0.7);
+      --radius:12px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      background: linear-gradient(180deg, #fbfdff 0%, #f0f4ff 100%);
+      color:#111827;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+      min-height:100vh;
+    }
+
+    /* NAVBAR */
+    nav{
+      height:64px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      padding:0 20px;
+      background:transparent;
+      position:sticky;
+      top:0;
+      z-index:30;
+      backdrop-filter: blur(6px);
+    }
+    .brand{
+      display:flex;
+      gap:12px;
+      align-items:center;
+      font-weight:700;
+      letter-spacing:0.2px;
+    }
+    .brand .logo{
+      width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#ff6b8a);
+      display:flex;align-items:center;justify-content:center;color:white;font-weight:800;
+    }
+    .nav-actions{display:flex;gap:8px;align-items:center;}
+    .btn{
+      padding:8px 14px;border-radius:10px;border:0;background:var(--accent);color:#fff;font-weight:600;cursor:pointer;
+      box-shadow:0 4px 18px rgba(255,47,109,0.18);
+    }
+    .btn.ghost{background:transparent;color:var(--accent);border:1px solid rgba(0,0,0,0.06)}
+    .container{max-width:1100px;margin:0 auto;padding:18px;}
+
+    /* INTRO */
+    #intro{display:flex;gap:24px;align-items:center;padding:28px 0;}
+    #intro .left{flex:1}
+    #intro h1{font-size:28px;margin:0 0 10px}
+    #intro p{color:var(--muted);margin:0 0 18px;line-height:1.5}
+    #intro .hero{
+      flex:1;
+      height:320px;border-radius:16px;background:linear-gradient(160deg,#fff,#eef6ff);box-shadow:0 8px 30px rgba(13,38,76,0.06);
+      display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;
+    }
+    .hero img{width:100%;height:100%;object-fit:cover;display:block;opacity:0.95}
+    .split{display:flex;gap:20px}
+
+    /* CAMERA / ANALYSIS LAYOUT */
+    #app{
+      padding:18px 0;
+    }
+    .stage{
+      display:grid;
+      grid-template-columns: 1fr 420px;
+      gap:18px;
+      align-items:start;
+    }
+
+    .camera-card, .analysis-card{
+      background:var(--card);
+      border-radius:var(--radius);
+      box-shadow:0 6px 20px rgba(10,20,40,0.06);
+      padding:14px;
+    }
+
+    /* Camera area */
+    .camera-wrap{position:relative;display:flex;flex-direction:column;gap:10px;}
+    video, canvas.capture {
+      width:100%;
+      border-radius:10px;
+      background:#000;
+      max-height:520px;
+      object-fit:cover;
+    }
+    .controls{display:flex;gap:8px;justify-content:space-between;align-items:center;}
+    .capture-actions{display:flex;gap:8px;}
+
+    /* Analysis panel */
+    .analysis-header{display:flex;gap:12px;align-items:center;justify-content:space-between}
+    .skin-metrics{display:flex;gap:12px;align-items:center}
+    .metric{
+      display:flex;flex-direction:column;align-items:center;padding:8px 10px;border-radius:10px;background:linear-gradient(180deg,#fff,#fbfbff);
+      min-width:90px;
+    }
+    .metric .value{font-size:20px;font-weight:700}
+    .metric .label{font-size:12px;color:var(--muted)}
+
+    /* factor list */
+    .factors{margin-top:12px;display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+    .factor{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;background:linear-gradient(180deg,#fff,#fbfbff);border:1px solid rgba(12,20,40,0.03)}
+    .factor .bar{height:8px;background:#eee;border-radius:6px;flex:1;overflow:hidden}
+    .factor .bar > i{display:block;height:100%;border-radius:6px}
+    .factor strong{min-width:110px}
+
+    /* products */
+    .products{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:12px}
+    .card-product{background:linear-gradient(180deg,#fff,#fbfbff);padding:10px;border-radius:10px;display:flex;gap:10px;align-items:center}
+    .p-thumb{width:64px;height:64px;border-radius:8px;background:#f0f2f6;display:flex;align-items:center;justify-content:center;overflow:hidden}
+    .p-thumb img{width:100%;height:100%;object-fit:cover}
+    .p-info{flex:1}
+    .p-info b{display:block}
+    .p-info small{color:var(--muted)}
+
+    /* responsive */
+    @media (max-width:980px){
+      .stage{grid-template-columns:1fr}
+      .analysis-card{order:2}
+      .camera-card{order:1}
+      .hero{height:220px}
+      .container{padding:12px}
+    }
+
+    @media (max-width:420px){
+      #intro h1{font-size:22px}
+      .brand{font-size:14px}
+      .products{grid-template-columns:1fr}
+      .factors{grid-template-columns:1fr}
+    }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <div class="brand container" style="justify-content:space-between;align-items:center;">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div class="logo">SS</div>
+        <div>
+          <div style="font-weight:700">SkinScope</div>
+          <div style="font-size:12px;color:var(--muted)">Skin analysis demo</div>
+        </div>
+      </div>
+      <div class="nav-actions">
+        <button id="goIntro" class="btn ghost">Home</button>
+        <button id="startBtn" class="btn">Get Started</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+
+    <!-- INTRO SECTION -->
+    <section id="intro">
+      <div class="left">
+        <h1>Welcome to SkinScope</h1>
+        <p>
+          SkinScope is a prototype skin-analysis front-end. It demonstrates camera capture, simulated skin metrics,
+          a radar visualization, and product recommendations. This is a client-side demo — replace the randomized
+          scoring with real model results when you integrate an analysis API or ML model.
+        </p>
+        <div style="display:flex;gap:10px">
+          <button id="ctaStart" class="btn">Get Started</button>
+          <button class="btn ghost" onclick="alert('This is a demo. Add your product links and images in code.')">How it works</button>
+        </div>
+
+        <div style="margin-top:18px;color:var(--muted);font-size:14px">
+          <strong>Notes:</strong>
+          <ul>
+            <li>Permissions: allow camera access when requested.</li>
+            <li>Replace placeholder images and product links inside the code (comments mark where).</li>
+            <li>Use a real analysis backend later to replace randomized results.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="hero">
+        <!-- ADD HERO IMAGE HERE: Replace the background below with your hero image.
+             Example:
+             <img src="assets/hero.jpg" alt="skin analysis demo hero">
+         -->
+        <img src="assets/hero.png" alt="hero">
+      </div>
+    </section>
+
+    <!-- APP SECTION -->
+    <section id="app" style="display:none;">
+      <div class="stage">
+
+        <!-- CAMERA CARD -->
+        <div class="camera-card">
+          <div class="camera-wrap">
+            <div style="display:flex;align-items:center;justify-content:space-between">
+              <div style="font-weight:700">Camera</div>
+              <div style="color:var(--muted);font-size:13px">Allow camera access to start</div>
+            </div>
+
+            <!-- live video -->
+            <video id="video" autoplay playsinline></video>
+
+            <!-- canvas holds the captured image and overlay -->
+            <canvas id="capture" class="capture" style="display:none"></canvas>
+
+            <div class="controls">
+              <div class="capture-actions">
+                <button id="toggleCam" class="btn ghost">Toggle Camera</button>
+                <button id="snap" class="btn">Capture Photo</button>
+                <button id="reset" class="btn ghost" style="display:none">Retake</button>
+              </div>
+
+              <div style="display:flex;gap:8px;align-items:center">
+                <div style="font-size:13px;color:var(--muted)">Facing: <span id="facingLabel">user</span></div>
+              </div>
+            </div>
+
+            <div style="margin-top:8px;color:var(--muted);font-size:13px">
+              Tip: Use natural light and keep your face centered on the screen.
+            </div>
+          </div>
+        </div>
+
+        <!-- ANALYSIS CARD -->
+        <aside class="analysis-card">
+          <div class="analysis-header">
+            <div>
+              <div style="font-weight:800;font-size:18px">Analysis</div>
+              <div style="color:var(--muted);font-size:13px">Simulated results — randomized each capture</div>
+            </div>
+            <div class="skin-metrics">
+              <div class="metric">
+                <div class="value" id="skinScore">--</div>
+                <div class="label">Skin Score</div>
+              </div>
+              <div class="metric">
+                <div class="value" id="skinAge">--</div>
+                <div class="label">Skin Age</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- radar chart -->
+          <div style="margin-top:12px">
+            <canvas id="radarChart" height="220"></canvas>
+          </div>
+
+          <!-- factor list -->
+          <div class="factors" id="factorsList" style="margin-top:12px">
+            <!-- factors inserted by JS -->
+          </div>
+
+          <!-- recommended products -->
+          <div style="margin-top:12px">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div style="font-weight:700">Recommended Products</div>
+              <div style="font-size:13px;color:var(--muted)">Based on simulated results</div>
+            </div>
+
+            <div class="products" id="productGrid">
+              <!-- product cards inserted by JS. Add images in products array (JS) -->
+            </div>
+          </div>
+        </aside>
+
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // ========== configuration ==========
+    const factors = [
+      "Spots","Wrinkles","Texture","Pores","Droopy Upper Eyelid","Droopy Lower Eyelid",
+      "Dark Circles","Radiance","Eye bags","Firmness","Oiliness","Moisture","Redness","Acne","Tear Trough"
+    ];
+
+    // 10 sample products -- replace img paths with your own images
+    const products = [
+      { id:1, name:"Gentle Cleanser", brand:"PureSkin", img:"/assets/cleanser.png" /* ADD IMAGE: replace with path */ },
+      { id:2, name:"Hydrating Serum", brand:"GlowLab", img:"/assets/spf.png" /* ADD IMAGE */ },
+      { id:3, name:"SPF 50 Moisturizer", brand:"SunGuard", img:"/assets/spf.png"  /* ADD IMAGE */ },
+      { id:4, name:"Vitamin C Booster", brand:"BrightUp", img:"/assets/spf.png"  /* ADD IMAGE */ },
+      { id:5, name:"Retinol Night Cream", brand:"NightFix", img:"/assets/acne.png"  /* ADD IMAGE */ },
+      { id:6, name:"Pore Minimizer", brand:"SmoothSkin", img:"/assets/acne.png"  /* ADD IMAGE */ },
+      { id:7, name:"Eye Repair Gel", brand:"OptiCare", img:"/assets/cleanser.png"  /* ADD IMAGE */ },
+      { id:8, name:"Anti-Redness Cream", brand:"CoolRelief", img:"/assets/spf.png"  /* ADD IMAGE */ },
+      { id:9, name:"Acne Spot Patch", brand:"ClearDots", img:"/assets/acne.png"  /* ADD IMAGE */ },
+      { id:10, name:"Hydrating Mask", brand:"DewDrop", img:"/assets/cleanser.png"  /* ADD IMAGE */ },
+    ];
+
+    // Helper: get random integer
+    const randInt = (min, max) => Math.floor(Math.random()*(max-min+1))+min;
+
+    // ========== UI wiring ==========
+    const intro = document.getElementById('intro');
+    const app = document.getElementById('app');
+    const ctaStart = document.getElementById('ctaStart');
+    const startBtn = document.getElementById('startBtn');
+    const goIntro = document.getElementById('goIntro');
+
+    ctaStart.onclick = start;
+    startBtn.onclick = start;
+    goIntro.onclick = () => { app.style.display='none'; intro.style.display='flex' }
+
+    function start(){
+      intro.style.display='none';
+      app.style.display='block';
+      initCamera();
+    }
+
+    // camera setup
+    const video = document.getElementById('video');
+    const snapBtn = document.getElementById('snap');
+    const captureCanvas = document.getElementById('capture');
+    const resetBtn = document.getElementById('reset');
+    const toggleCamBtn = document.getElementById('toggleCam');
+    const facingLabel = document.getElementById('facingLabel');
+
+    let stream = null;
+    let useFront = true;
+    let currentTrack = null;
+
+    async function initCamera(){
+      try{
+        if (stream) {
+          stream.getTracks().forEach(t=>t.stop());
+          stream = null;
+        }
+        const constraints = {
+          audio:false,
+          video:{
+            facingMode: useFront ? "user" : "environment",
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          }
+        };
+        stream = await navigator.mediaDevices.getUserMedia(constraints);
+        video.srcObject = stream;
+        currentTrack = stream.getVideoTracks()[0];
+        facingLabel.textContent = useFront ? "user" : "environment";
+        video.style.display = 'block';
+        captureCanvas.style.display = 'none';
+        resetBtn.style.display = 'none';
+      } catch(err){
+        alert('Camera error: ' + err.message);
+      }
+    }
+
+    toggleCamBtn.onclick = async () => {
+      useFront = !useFront;
+      await initCamera();
+    };
+
+    // capture and analyze
+    snapBtn.onclick = () => {
+      // draw video frame to canvas
+      const w = video.videoWidth;
+      const h = video.videoHeight;
+      captureCanvas.width = w;
+      captureCanvas.height = h;
+      const ctx = captureCanvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, w, h);
+
+      // draw overlay markers (simulate face analysis)
+      drawOverlay(ctx, w, h);
+
+      // hide video, show captured image
+      video.style.display = 'none';
+      captureCanvas.style.display = 'block';
+      resetBtn.style.display = 'inline-block';
+
+      // simulate analysis
+      simulateAnalysis();
+    };
+
+    resetBtn.onclick = () => {
+      captureCanvas.style.display = 'none';
+      video.style.display = 'block';
+      resetBtn.style.display = 'none';
+      // hide results? we'll keep results for now but you can clear if desired
+    };
+
+    // overlay function: draws simulated facial markers and lines like your reference
+    function drawOverlay(ctx, w, h){
+      // translucent shading area (face mask)
+      ctx.save();
+      ctx.fillStyle = "rgba(255,255,255,0.0)";
+      ctx.fillRect(0,0,w,h);
+      ctx.restore();
+
+      // draw random small dots at positions roughly where nose/forehead/cheeks are
+      ctx.save();
+      for(let i=0;i<80;i++){
+        const x = randInt(w*0.28,w*0.72) + Math.sin(i)*10;
+        const y = randInt(h*0.15,h*0.78) + Math.cos(i)*8;
+        const r = Math.random()*1.6+0.4;
+        const col = Math.random() > 0.8 ? 'rgba(0,200,200,0.95)' : (Math.random()>0.7 ? 'rgba(255,200,80,0.9)' : 'rgba(180,120,240,0.9)');
+        ctx.beginPath();
+        ctx.fillStyle = col;
+        ctx.arc(x,y,r,0,Math.PI*2);
+        ctx.fill();
+      }
+
+      // horizontal contour lines (like moustache/jaw overlay)
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(255,125,180,0.25)';
+      for(let i=0;i<7;i++){
+        ctx.beginPath();
+        const y = h*0.52 + i*10;
+        ctx.moveTo(w*0.22, y + Math.sin(i/2)*6);
+        ctx.quadraticCurveTo(w*0.5, y - 6 + Math.cos(i)*6, w*0.78, y + Math.sin(i/2)*6);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // draw nose highlight
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,200,80,0.18)';
+      ctx.beginPath();
+      ctx.ellipse(w*0.5, h*0.38, w*0.06, h*0.07, 0, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+
+      // small circles along chin/cheeks
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      for(let i=0;i<12;i++){
+        const t = i/11;
+        const x = w*(0.22 + t*0.56);
+        const y = h*(0.74 + Math.sin(i)*0.01);
+        ctx.beginPath();
+        ctx.arc(x,y,6,0,Math.PI*2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // small face outline (schematic)
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(w*0.5,h*0.48,w*0.34,h*0.44,0,0,Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // simulate analysis: random scores and product picks
+    function simulateAnalysis(){
+      // produce random scores for each factor (0-100) but keep them in a realistic band
+      const scores = {};
+      factors.forEach(f => {
+        // some factors skewed: e.g., radiance higher, redness lower
+        let base = 70;
+        if (/Radiance|Firmness|Texture|Pores|Spots/i.test(f)) base += 6;
+        if (/Redness|Acne|Dark|Wrinkles|Tear/i.test(f)) base -= 4;
+        scores[f] = Math.max(30, Math.min(95, base + (Math.random()*30 - 10)));
+        scores[f] = Math.round(scores[f]);
+      });
+
+      // aggregate skin score = average of all
+      const vals = Object.values(scores);
+      const avg = Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+
+      // skin age simulated: real age +/- some random offset
+      const skinAge = Math.max(16, Math.round( 18 + (Math.random()*16) + (95-avg)/5 ));
+
+      // show values in UI
+      document.getElementById('skinScore').textContent = avg;
+      document.getElementById('skinAge').textContent = skinAge;
+
+      // show factor list
+      const factorsDiv = document.getElementById('factorsList');
+      factorsDiv.innerHTML = '';
+      factors.forEach(k => {
+        const v = scores[k];
+        const el = document.createElement('div');
+        el.className = 'factor';
+        el.innerHTML = `
+          <strong>${k}</strong>
+          <div class="bar" aria-hidden><i style="width:${v}%;background:linear-gradient(90deg,var(--accent),#ff8fb5)"></i></div>
+          <div style="min-width:40px;text-align:right;font-weight:700">${v}</div>
+        `;
+        factorsDiv.appendChild(el);
+      });
+
+      // create radar chart
+      const ctx = document.getElementById('radarChart').getContext('2d');
+      if (window._radarChart) { window._radarChart.destroy(); }
+      window._radarChart = new Chart(ctx, {
+        type: 'radar',
+        data: {
+          labels: factors,
+          datasets: [{
+            label: 'Skin factors',
+            data: factors.map(f => scores[f]),
+            fill: true,
+            backgroundColor: 'rgba(255,47,109,0.12)',
+            borderColor: 'rgba(255,47,109,0.9)',
+            pointBackgroundColor: 'rgba(255,255,255,0.9)',
+            pointBorderColor: 'rgba(255,47,109,0.8)'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            r: {
+              min:0,
+              max:100,
+              ticks:{stepSize:20,color:'#666'}
+            }
+          },
+          plugins: {
+            legend: { display:false }
+          }
+        }
+      });
+
+      // select 4 random unique products to recommend
+      const shuffled = [...products].sort(()=>0.5 - Math.random());
+      const picks = shuffled.slice(0,4);
+      renderProducts(picks, avg);
+    }
+
+    function renderProducts(picks, skinScore){
+      const grid = document.getElementById('productGrid');
+      grid.innerHTML = '';
+      picks.forEach(p=>{
+        const card = document.createElement('div');
+        card.className = 'card-product';
+        // note: replace p.img with actual path to your product image
+        card.innerHTML = `
+          <div class="p-thumb">
+            <!-- ADD PRODUCT IMAGE HERE: replace product.img with your path -->
+            <img src="${p.img}" alt="${p.name}" onerror="this.style.opacity=0.6;this.src='https://via.placeholder.com/150'"/>
+          </div>
+          <div class="p-info">
+            <b>${p.name}</b>
+            <small>${p.brand} · Recommended</small>
+          </div>
+          <div style="text-align:right">
+            <div style="font-weight:700;color:var(--accent)">${randInt(10,30)}% match</div>
+            <button class="btn" style="margin-top:8px;padding:6px 8px;font-size:13px" onclick="alert('Open product page or link')">View</button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    // start camera automatically if app open
+    // purposely only starts when user clicks "Get Started" to respect permissions.
+
+    // small fallback: if camera not available, show sample image capture
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      document.getElementById('snap').disabled = true;
+      document.getElementById('snap').textContent = 'Camera not available';
+    }
+
+    // optionally start app on page load for development
+    // start(); // uncomment to auto-start
+
+  </script>
+</body>
+</html>
